@@ -14,7 +14,8 @@ image = "0.25"
 jiff = "0.2"
 log-panics = { version = "2.1.0", features = ["with-backtrace"] }
 memmap2 = "0.9.10"
-notify-rust = "4"
+# 4.19 is the first release on zbus 6, the one the rest of the stack links.
+notify-rust = "4.19"
 png = "0.18"
 rustix = { version = "1.1", features = ["fs", "time"] }
 serde = { version = "1.0.228", features = ["derive"] }
@@ -28,7 +29,7 @@ tiny-skia = { version = "0.11", default-features = false, features = ["std", "si
 tokio = { version = "1.52.1", features = ["macros", "net", "rt", "sync", "time"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
-zbus = { version = "5.15.0", default-features = false, features = ["tokio"] }
+zbus = { version = "6.2.1", default-features = false, features = ["proxy", "service", "tokio"] }
 
 # Capture. The same source as libcosmic's cctk, with no revision of our own: libcosmic and
 # iced follow the branch since COSMIC 1.12, and a pinned revision here would put a second

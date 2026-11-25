@@ -384,8 +384,8 @@ fn bus() -> impl futures::Stream<Item = Message> {
 }
 
 async fn serve(tx: tokio::sync::mpsc::Sender<dbus::Incoming>) -> zbus::Result<zbus::Connection> {
-    let connection = zbus::connection::Builder::session()?
-        .serve_at(dbus::DBUS_PATH, dbus::Service::new(tx))?
+    let connection = zbus::connection::Builder::session()
+        .serve_at(dbus::DBUS_PATH, dbus::Service::new(tx))
         .build()
         .await?;
 
