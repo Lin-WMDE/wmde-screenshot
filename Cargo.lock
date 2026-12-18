@@ -7180,7 +7180,7 @@ dependencies = [
 
 [[package]]
 name = "wmde-screenshot"
-version = "1.12.1"
+version = "1.12.2"
 dependencies = [
  "anyhow",
  "async-io",
