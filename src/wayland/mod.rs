@@ -325,8 +325,8 @@ impl WaylandHelper {
         thread::spawn(move || {
             // Mark the event loop dead on ANY exit - a clean dispatch-error break OR a
             // handler panic unwinding the thread - so capture entry points fail fast
-            // instead of awaiting frames that will never arrive. Dropping `data`/
-            // `event_queue` on the way out also cancels any in-flight frame senders.
+            // instead of awaiting frames that will never arrive. A capture already in
+            // flight ends by `CAPTURE_TIMEOUT`.
             let _guard = EventLoopGuard(data.wayland_helper.clone());
             loop {
                 if let Err(err) = event_queue.blocking_dispatch(&mut data) {
@@ -337,6 +337,12 @@ impl WaylandHelper {
                     break;
                 }
             }
+            // Leaked on purpose. The display belongs to winit, and the main thread, which
+            // sees the same lost connection, comes down and disconnects it: destroying our
+            // objects here at that moment is a use-after-free inside libwayland. Nobody is
+            // left to be told that they are gone. `data` holds a `WaylandHelper`, so the
+            // objects shared through it are never destroyed either, whoever drops it last.
+            std::mem::forget((event_queue, data));
         });
 
         wayland_helper
