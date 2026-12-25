@@ -755,7 +755,8 @@ pub fn update_msg(app: &mut App, msg: Msg) -> cosmic::Task<cosmic::Action<Messag
                 .collect();
 
             app.editor.finish_text();
-            app.pending_save = app.screenshot_args.take();
+            let editor = std::mem::take(&mut app.editor);
+            app.pending_save = app.screenshot_args.take().map(|args| (args, editor));
 
             let name = jiff::Zoned::now()
                 .strftime(&app.config.screenshot.filename)
@@ -777,18 +778,17 @@ pub fn update_msg(app: &mut App, msg: Msg) -> cosmic::Task<cosmic::Action<Messag
             cosmic::Task::batch(cmds)
         }
         Msg::SaveTo(path) => {
-            let Some(args) = app.pending_save.take() else {
+            let Some((args, editor)) = app.pending_save.take() else {
                 tracing::error!("nothing was waiting to be saved");
                 return cosmic::Task::none();
             };
             let Some(path) = path else {
                 tracing::info!("the save was called off");
                 crate::dbus::answer(&args.reply, Err("cancelled".into()));
-                app.editor = crate::editor::Editor::default();
                 return cosmic::Task::none();
             };
 
-            let objects: Vec<_> = app.editor.objects().cloned().collect();
+            let objects: Vec<_> = editor.objects().cloned().collect();
             let cmds = save(
                 &app.outputs,
                 args,
@@ -796,7 +796,6 @@ pub fn update_msg(app: &mut App, msg: Msg) -> cosmic::Task<cosmic::Action<Messag
                 &objects,
                 Destination::Path(path),
             );
-            app.editor = crate::editor::Editor::default();
             cosmic::Task::batch(cmds)
         }
         Msg::Eyedropper => {
@@ -869,6 +868,7 @@ pub fn update_msg(app: &mut App, msg: Msg) -> cosmic::Task<cosmic::Action<Messag
                 Some(args) => crate::dbus::answer(&args.reply, Err("cancelled".into())),
                 None => tracing::error!("cancelled with no shot in progress"),
             }
+            app.editor = crate::editor::Editor::default();
 
             cosmic::Task::batch(cmds)
         }
@@ -1470,4 +1470,65 @@ fn refresh_preview(app: &mut App) {
     }
 
     args.preview = Some(preview);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::editor::Tool;
+    use cosmic::iced::Point;
+
+    fn app() -> App {
+        let flags = crate::app::Flags {
+            config: config::Config::default(),
+            config_handler: None,
+        };
+        <App as cosmic::Application>::init(cosmic::app::Core::default(), flags).0
+    }
+
+    /// The overlay is up and a line has been drawn on it.
+    fn draw_on_a_new_shot(app: &mut App) {
+        app.screenshot_args = Some(Args {
+            output_images: HashMap::new(),
+            preview: None,
+            toplevel_images: HashMap::new(),
+            toplevel_rects: HashMap::new(),
+            choice: Choice::Rectangle(Rect::default(), DragState::None),
+            location: ImageSaveLocation::Pictures,
+            interactive: true,
+            reply: Default::default(),
+            to_temp: false,
+        });
+        app.editor.tool = Some(Tool::Line);
+        app.editor.press(Point::new(0.0, 0.0));
+        app.editor.drag(Point::new(50.0, 50.0));
+        app.editor.release();
+        assert_eq!(app.editor.objects().count(), 1);
+    }
+
+    #[test]
+    fn a_cancelled_shot_takes_its_drawing_along() {
+        let mut app = app();
+        draw_on_a_new_shot(&mut app);
+
+        let _ = update_msg(&mut app, Msg::Cancel);
+
+        assert_eq!(app.editor.objects().count(), 0);
+        assert!(app.editor.tool.is_none());
+    }
+
+    #[test]
+    fn a_shot_waiting_for_its_folder_keeps_its_drawing_to_itself() {
+        let mut app = app();
+        draw_on_a_new_shot(&mut app);
+        let _ = update_msg(&mut app, Msg::ChooseFolder);
+        assert_eq!(app.editor.objects().count(), 0);
+
+        // Another overlay comes up and goes away while the dialog is still open.
+        draw_on_a_new_shot(&mut app);
+        let _ = update_msg(&mut app, Msg::Cancel);
+
+        let (_, editor) = app.pending_save.as_ref().expect("the first shot waits");
+        assert_eq!(editor.objects().count(), 1);
+    }
 }

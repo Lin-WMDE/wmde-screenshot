@@ -73,10 +73,11 @@ pub struct Screenshot {
     pub prev_rectangle: Option<screenshot::Rect>,
     /// A request that arrived before the wayland side was up. See [`Screenshot::request`].
     pending: Option<dbus::Incoming>,
-    /// Frames held while a file dialog is open: the overlay is gone by then, and the shot
-    /// still has to be somewhere.
-    pub pending_save: Option<screenshot::Args>,
-    /// What has been drawn on the shot in hand. Cleared with every new overlay.
+    /// Frames held while a file dialog is open, with what was drawn on them: the overlay is
+    /// gone by then, and the shot still has to be somewhere. The drawing leaves `editor`
+    /// because another overlay may come up before the dialog is answered.
+    pub pending_save: Option<(screenshot::Args, crate::editor::Editor)>,
+    /// What has been drawn on the shot in hand. Cleared whenever the overlay goes away.
     pub editor: crate::editor::Editor,
 }
 
